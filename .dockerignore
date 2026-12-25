@@ -8,3 +8,4 @@ deploy
 .pytest_cache
 .playwright-mcp
 .DS_Store
+docs

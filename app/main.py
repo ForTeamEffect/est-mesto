@@ -46,7 +46,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Есть место", version="2.0.0", lifespan=lifespan, docs_url=None, redoc_url=None,
-              openapi_url="/api/openapi.json", servers=[{"url": config.PUBLIC_URL}])
+              openapi_url="/api/openapi.json", servers=[{"url": config.BASE_PATH.rstrip("/") or "/"}])
 app.include_router(api.router)
 if config.WS_INLINE:
     app.include_router(live.router)
