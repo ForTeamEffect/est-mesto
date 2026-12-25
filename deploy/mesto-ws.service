@@ -1,0 +1,20 @@
+[Unit]
+Description=Est mesto: live updates over WebSocket
+After=network.target postgresql.service mesto.service
+
+[Service]
+WorkingDirectory=/opt/est-mesto
+ExecStart=/opt/est-mesto/.venv/bin/python -m app.live
+User=mesto
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+Environment=HOME=/opt/est-mesto
+Restart=always
+RestartSec=3
+MemoryMax=150M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

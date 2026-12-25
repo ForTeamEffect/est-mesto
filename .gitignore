@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+certs/
+.playwright-mcp/
+.DS_Store

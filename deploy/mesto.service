@@ -1,0 +1,25 @@
+[Unit]
+Description=Est mesto: online booking (web + Telegram + MAX)
+After=network.target postgresql.service
+
+[Service]
+WorkingDirectory=/opt/est-mesto
+ExecStart=/opt/est-mesto/.venv/bin/python -m app
+User=mesto
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Вебсокеты обслуживает mesto-ws.service
+Environment=WS_INLINE=0
+# Драйвер базы ищет сертификаты в домашней папке, а она закрыта ProtectHome
+Environment=HOME=/opt/est-mesto
+# API MAX подписан УЦ Минцифры: доверяем ему только в запросах к MAX
+Environment=MAX_CA_FILE=/opt/est-mesto/certs/russian_trusted_ca.pem
+Restart=always
+RestartSec=3
+MemoryMax=300M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

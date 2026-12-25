@@ -1,0 +1,10 @@
+.venv
+.env
+.git
+certs
+tests
+deploy
+**/__pycache__
+.pytest_cache
+.playwright-mcp
+.DS_Store
