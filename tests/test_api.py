@@ -200,9 +200,14 @@ def test_studios_on_home_page(server):
     closed.ok("PUT", "/calendar", {**closed.settings, "slots": []})
     find = lambda: {s["slug"]: s for s in server.ok("GET", "/studios")["studios"]}
     assert a.slug in find() and hidden.slug not in find() and closed.slug not in find()
-    first = find()[a.slug]["next"]["startsAt"]
-    a.book(server.login(), first)
-    assert find()[a.slug]["next"]["startsAt"] > first   # занятое время не предлагаем
+    day = find()[a.slug]["day"]
+    assert [x["taken"] for x in day["slots"]] == [0] * len(day["slots"])
+    a.book(server.login(), day["slots"][0]["startsAt"])
+    assert find()[a.slug]["day"]["slots"][0]["taken"] == 1
+    # День без свободных мест уступает следующему
+    for x in day["slots"][1:]:
+        a.book(server.login(), x["startsAt"])
+    assert find()[a.slug]["day"]["date"] > day["date"]
 
 
 def test_websocket_signals_only_own_calendar(server):

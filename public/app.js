@@ -131,39 +131,46 @@ function Top({ me, here, children }) {
 }
 
 // ---------- первая страница ----------
+// Карусель студий: стрелки, перетягивание мышью, свайп и клавиши ← →
 function Studios() {
   const [list, setList] = useState([]);
-  const [edge, setEdge] = useState({ start: true, end: true });
+  const [at, setAt] = useState(0);
   const box = useRef();
-  const look = () => { const b = box.current; if (b) setEdge({ start: b.scrollLeft < 8, end: b.scrollLeft + b.clientWidth > b.scrollWidth - 8 }); };
+  const drag = useRef(null);
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show = (i) => { const b = box.current; b.scrollTo({ left: b.children[i].offsetLeft - b.children[0].offsetLeft, behavior: still() ? 'auto' : 'smooth' }); };
+  const step = (k) => show((at + k + list.length) % list.length);
+  const look = () => { const b = box.current; setAt(Math.min(list.length - 1, Math.round(b.scrollLeft / (b.children[1] ? b.children[1].offsetLeft - b.children[0].offsetLeft : 1)))); };
   useEffect(() => { api('GET', '/studios').then((r) => setList(r.studios)).catch(() => {}); }, []);
-  useEffect(() => { look(); addEventListener('resize', look); return () => removeEventListener('resize', look); }, [list]);
+  useEffect(() => {   // слушаем окно: мышь может уйти за край карточки
+    const move = (e) => { const d = drag.current; if (!d || !d.on) return; d.dx = e.clientX - d.x; if (Math.abs(d.dx) > 5) { d.moved = true; box.current.classList.add('dragging'); box.current.scrollLeft = d.left - d.dx; } };
+    const up = () => {
+      const d = drag.current; if (!d || !d.on) return; d.on = false;
+      if (!d.moved) return;
+      show(Math.max(0, Math.min(list.length - 1, d.from + (d.dx < -40 ? 1 : d.dx > 40 ? -1 : 0))));
+      setTimeout(() => box.current?.classList.remove('dragging'), still() ? 0 : 500);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  }, [list]);
   if (!list.length) return null;
-  const roll = (k) => box.current.scrollBy({ left: k * box.current.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  return html`<section class="wrap studios" aria-labelledby="studios"><div class="studios-head"><h2 id="studios">Сюда уже можно записаться</h2>
-      ${!(edge.start && edge.end) && html`<div class="weeknav"><button aria-label="Предыдущие студии" disabled=${edge.start} onClick=${() => roll(-1)}>‹</button><button aria-label="Следующие студии" disabled=${edge.end} onClick=${() => roll(1)}>›</button></div>`}</div>
-    <ul class="reel" ref=${box} onScroll=${look}>${list.map((s) => html`<li key=${s.slug}><${A} to=${`/c/${s.slug}`}><h3>${s.title}</h3>
-      ${s.next ? html`<p><span class="muted">Ближайшее место${s.timezone !== myTz ? `, ${cityOf(s.timezone)}` : ''}</span><time datetime=${s.next.startsAt}>${fmt(s.next.date, { weekday: 'short', day: 'numeric', month: 'long' })}, ${s.next.time}</time></p>
-        <p class="row"><${Seats} taken=${s.next.taken} capacity=${s.capacity} /><span>${s.capacity > 1 ? seatsWord(s.capacity - s.next.taken) : 'свободно'}</span></p>` : html`<p class="muted">Свободных мест пока нет</p>`}<//></li>`)}</ul></section>`;
+  return html`<section class="reel" aria-label="Студии, куда можно записаться" onKeyDown=${(e) => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k && list.length > 1) { e.preventDefault(); step(k); } }}>
+    <ul ref=${box} onScroll=${look} onDragStart=${(e) => e.preventDefault()}
+      onPointerDown=${(e) => { drag.current = e.pointerType === 'mouse' && e.button === 0 ? { on: true, x: e.clientX, left: box.current.scrollLeft, from: at, dx: 0 } : null; }}
+      onClickCapture=${(e) => { if (drag.current?.moved) { drag.current = null; e.preventDefault(); e.stopPropagation(); } }}>${list.map((s, i) => html`<li key=${s.slug} class="demo" inert=${i !== at}>
+      ${s.slug === DEMO ? html`<img src="img/class.webp" alt="" width="1000" height="400" />` : html`<div class="dots" />`}
+      <div class="in"><h2><${A} to=${`/c/${s.slug}`}>${s.title}<//></h2>
+        <p class="muted">${s.day ? `${longDay(s.day.date)}${s.timezone !== myTz ? `, время: ${cityOf(s.timezone)}` : ''}${s.slug === DEMO ? '. Пример, можно записаться' : ''}` : 'Свободных мест пока нет'}</p>
+        ${s.day && html`<div class="slots">${s.day.slots.slice(0, 4).map((x) => html`<div class="slot"><${A} to=${`/c/${s.slug}?at=${x.startsAt}`}><time>${x.time}</time><${Seats} taken=${x.taken} capacity=${s.capacity} /><span class="left">${x.taken >= s.capacity ? (s.capacity > 1 ? 'мест нет' : 'занято') : s.capacity > 1 ? seatsWord(s.capacity - x.taken) : 'свободно'}</span><//></div>`)}</div>`}</div></li>`)}</ul>
+    ${list.length > 1 && html`<div class="turnover"><button aria-label="Предыдущая студия" onClick=${() => step(-1)}>‹</button><span aria-live="polite">${at + 1} из ${list.length}</span><button aria-label="Следующая студия" onClick=${() => step(1)}>›</button></div>`}</section>`;
 }
 
 function Landing({ me }) {
-  const [cal, setCal] = useState(null);
-  const [cells, setCells] = useState(() => new Set(['1:1080', '1:1140', '3:1080', '3:1140', '6:660', '6:720', '6:780']));
-  useEffect(() => { api('GET', `/public/${DEMO}`).then(setCal).catch(() => {}); }, []);
-  const day = cal?.days.find((d) => d.slots.length > 2) || cal?.days.find((d) => d.slots.length);
   return html`<${Top} me=${me}><div class="wrap hero"><div>
       <h1>Клиенты видят, где есть место</h1>
       <p class="lead">Отметьте рабочие часы и отправьте ссылку. Люди запишутся сами: на сайте, в Telegram или в MAX.</p>
       <${A} to=${me.hasCalendar ? '/admin' : '/start'} class="btn sun">${me.hasCalendar ? 'Открыть мой календарь' : 'Создать календарь'}<//></div>
-    ${day && html`<div class="demo"><img src="img/class.webp" alt="" width="1000" height="400" /><div><h2>${cal.title}</h2><p class="muted">${longDay(day.date)}. Пример, можно записаться</p>
-      <ul class="slots">${day.slots.slice(0, 4).map((s) => html`<li class="slot"><${A} to=${`/c/${DEMO}?at=${s.startsAt}`}><time>${s.time}</time><${Seats} taken=${s.taken} capacity=${cal.capacity} mine=${s.mine} /><span class="left">${s.taken >= cal.capacity ? 'мест нет' : seatsWord(cal.capacity - s.taken)}</span><//></li>`)}</ul></div></div>`}
-  </div><//>
-  <${Studios} />
-  <main class="wrap try"><div class="say"><h2>Закрасьте часы, когда принимаете</h2>
-    <p>Попробуйте прямо здесь. Жёлтые клетки повторяются каждую неделю, одна клетка равна занятию на 60 минут.</p>
-    <p><b>${cells.size ? `Открыто ${cells.size} ${plural(cells.size, 'час', 'часа', 'часов')} в неделю` : 'Пока всё закрыто'}</b></p></div>
-    <${Week} cells=${cells} onChange=${setCells} from=${10} to=${20} /></main>
+    <${Studios} /></div><//>
   <footer class="wrap foot muted">Прототип онлайн-записи. Работает с тестовым кодом 0000, не вводите чужие номера.</footer>`;
 }
 

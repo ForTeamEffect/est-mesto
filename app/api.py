@@ -326,7 +326,7 @@ async def studios():
     там были бы имя и фамилия человека."""
     cals = await db.pool().fetch(
         """SELECT * FROM calendars c WHERE business_name <> '' AND EXISTS (SELECT 1 FROM weekly_slots w WHERE w.calendar_id=c.id)
-           ORDER BY (slug = $1), created_at DESC LIMIT 24""", config.DEMO_SLUG)
+           ORDER BY (slug = $1) DESC, created_at DESC LIMIT 12""", config.DEMO_SLUG)
     ids = [c["id"] for c in cals]
     weekly: dict = {}
     for w in await db.pool().fetch("SELECT calendar_id, weekday, start_min FROM weekly_slots WHERE calendar_id = ANY($1)", ids):
@@ -336,15 +336,17 @@ async def studios():
            WHERE calendar_id = ANY($1) AND status='active' AND starts_at > now() GROUP BY 1, 2""", ids)}
 
     def nearest(c: asyncpg.Record) -> dict | None:
-        for day, slots in schedule.expand(weekly[c["id"]], c["timezone"]):
-            for s in slots:
-                n = taken.get((c["id"], s.starts_at), 0)
-                if n < c["capacity"]:
-                    return {"startsAt": iso(s.starts_at), "date": day.isoformat(), "time": s.time, "taken": n}
-        return None
+        """Ближайший день со свободным местом. Если есть, берём день, где занятий хотя бы три: он нагляднее."""
+        days = [(day, slots) for day, slots in schedule.expand(weekly[c["id"]], c["timezone"])
+                if any(taken.get((c["id"], s.starts_at), 0) < c["capacity"] for s in slots)]
+        if not days:
+            return None
+        day, slots = next((d for d in days if len(d[1]) > 2), days[0])
+        return {"date": day.isoformat(), "slots": [
+            {"startsAt": iso(s.starts_at), "time": s.time, "taken": taken.get((c["id"], s.starts_at), 0)} for s in slots]}
 
     return {"studios": [{"slug": c["slug"], "title": c["business_name"], "timezone": c["timezone"], "capacity": c["capacity"],
-                         "next": nearest(c)} for c in cals]}
+                         "day": nearest(c)} for c in cals]}
 
 
 @router.get("/public/{slug}")

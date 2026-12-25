@@ -95,19 +95,15 @@ button { cursor: pointer; }
 .hero .lead { max-width: 34ch; font-size: 18px; color: #d3e4e4; margin: 18px 0 26px; }
 .demo { background: #fff; color: var(--pine); border-radius: 16px; overflow: hidden; }
 .demo img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
-.demo > div { padding: 18px 20px 6px; }
+.demo > .in { padding: 18px 20px 6px; }
 .demo p { font-size: 15px; }
 .demo .slot > a { grid-template-columns: 74px 1fr auto; gap: 8px; }
 .demo h2 { font-size: 19px; }
 .demo .slot:last-child { border: 0; }
-.try { padding: 64px 0 72px; display: grid; gap: 32px; }
-.try h2 { font-size: clamp(27px, 6vw, 40px); letter-spacing: -.03em; }
-.try .say p { margin-top: 14px; max-width: 42ch; }
 .foot { border-top: 1px solid var(--mist-2); padding: 22px 0 36px; font-size: 15px; }
 @media (min-width: 860px) {
   .hero { grid-template-columns: 1.15fr 1fr; align-items: center; padding: 64px 0 84px; gap: 64px; }
-  .try { grid-template-columns: 1fr 1.25fr; gap: 72px; align-items: center; padding: 96px 0; }
-}
+  }
 
 /* неделя */
 .week { width: 100%; border-collapse: separate; border-spacing: 3px; table-layout: fixed; user-select: none; -webkit-user-select: none; }
@@ -226,18 +222,20 @@ button { cursor: pointer; }
 .save { z-index: 2; margin-inline: -4px; padding-inline: 4px; }
 @media (hover: none), (max-width: 760px) { .mouse { display: none; } }
 
-/* студии на главной */
-.studios { padding: 56px 0 0; }
-.studios-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 44px; }
-.studios h2 { font-size: clamp(27px, 6vw, 40px); letter-spacing: -.03em; }
-.reel { list-style: none; display: flex; gap: 12px; margin-top: 22px; padding: 6px; margin-inline: -6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 6px; scrollbar-width: none; }
-.reel::-webkit-scrollbar { display: none; }
-.reel li { flex: 0 0 min(300px, 82%); scroll-snap-align: start; }
-.reel a { display: flex; flex-direction: column; gap: 14px; height: 100%; min-height: 190px; padding: 20px; border-radius: 16px; background: var(--mist); text-decoration: none; }
-.reel a:hover { background: var(--mist-2); }
-.reel h3 { font-size: 22px; margin-bottom: auto; overflow-wrap: anywhere; }
-.reel p span.muted, .reel time { display: block; }
-.reel time { font-weight: 600; }
+/* карусель студий на первой странице */
+.reel { min-width: 0; }
+.reel ul { list-style: none; padding: 0; display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.reel ul::-webkit-scrollbar { display: none; }
+.reel ul.dragging { scroll-snap-type: none; cursor: grabbing; }
+.reel ul.dragging a { pointer-events: none; }
+.reel li { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.reel h2 { overflow-wrap: anywhere; }
+.reel h2 a { text-decoration: none; }
+.reel h2 a:hover { text-decoration: underline; }
+.dots { aspect-ratio: 5 / 2; background: radial-gradient(circle, var(--pine) 0 9px, transparent 9.8px) 0 0 / 38px 38px round var(--sun); }
+.turnover { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 14px; font-variant-numeric: tabular-nums; }
+.turnover button { width: 48px; height: 48px; border: 0; border-radius: var(--r); background: var(--pine-2); color: #fff; font-size: 26px; line-height: 1; }
+.turnover button:hover { background: #2a666c; }
 .field small { display: block; font-size: 14px; margin-top: 6px; }
 
 /* выбор ведущего */
@@ -248,4 +246,4 @@ button { cursor: pointer; }
 .sheet .error, .sheet > div > .link { margin-top: 12px; }
 .sheet .addform .field { flex: 1 1 180px; }
 .sheet::backdrop { background: rgb(14 59 64 / .55); }
-@media (max-width: 560px) { .studios-head .weeknav { display: none; } .sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; } }
+@media (max-width: 560px) { .sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; } }
