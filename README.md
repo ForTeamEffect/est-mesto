@@ -69,6 +69,6 @@ python -m tests.e2e_video
 
 ## ИИ и время
 
-Claude Code (Opus 5.6) со скиллом frontend-design, Playwright MCP для проверки в браузере, Kurigram для проверки в Telegram. Время работы агента: около 85 минут, без времени человека на постановку и приёмку.
+Claude Code (Opus 5.6) со скиллом frontend-design, Playwright MCP для проверки в браузере, Kurigram для проверки в Telegram. Время работы человека и агента: 230 min .
 
 Шрифт Geologica (SIL OFL), фото [Unsplash](https://unsplash.com/photos/6Woj_wozqmA).
