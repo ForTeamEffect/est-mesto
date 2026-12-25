@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import api, bookings, bot, config, db, live, messenger, webhooks
+from . import api, bookings, bot, config, db, live, messenger, photos, webhooks
 from .util import AppError, cancel_spawned, log, safe_equal, spawn
 
 MAX_BODY = 50_000
@@ -55,7 +55,8 @@ if config.WS_INLINE:
 @app.middleware("http")
 async def _guard(request: Request, call_next):
     size = request.headers.get("content-length", "0")
-    if not size.isdigit() or int(size) > MAX_BODY:
+    limit = photos.MAX_BYTES if request.url.path == "/api/calendar/photo" else MAX_BODY
+    if not size.isdigit() or int(size) > limit:
         return JSONResponse({"error": "Слишком большой запрос"}, 413)
     response = await call_next(request)
     # Telegram Web открывает мини-приложение во фрейме, поэтому X-Frame-Options не ставим

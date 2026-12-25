@@ -125,9 +125,10 @@ function PhoneGate({ names = true, me, after, onDone, extraFields }) {
 // ---------- шапка ----------
 const Logo = () => html`<${A} to="/" class="logo"><svg viewBox="0 0 42 14" aria-hidden="true"><circle cx="6" cy="7" r="5" fill="none" stroke="#8fb3b4" stroke-width="2"/><circle cx="35" cy="7" r="6.5" fill="#ffcb2e"/><circle cx="20" cy="7" r="5" fill="none" stroke="#8fb3b4" stroke-width="2"/></svg>Есть место<//>`;
 function Top({ me, here, children }) {
-  return html`<header class="top"><div class="wrap bar"><${Logo} /><nav>
+  return html`<header class="top"><div class="wrap bar"><${Logo} /><nav aria-label="Основное меню">
+    <${A} to="/" aria-current=${here === 'home' ? 'page' : null}>Главная<//>
     <${A} to="/my" aria-current=${here === 'my' ? 'page' : null}>Мои записи<//>
-    ${me.hasCalendar && html`<${A} to="/admin" aria-current=${here === 'admin' ? 'page' : null}>Календарь<//>`}</nav></div>${children}</header>`;
+    <${A} to="/admin" aria-current=${here === 'admin' ? 'page' : null}>Мой календарь<//></nav></div>${children}</header>`;
 }
 
 // ---------- первая страница ----------
@@ -158,7 +159,7 @@ function Studios() {
     <ul ref=${box} onScroll=${look} onDragStart=${(e) => e.preventDefault()}
       onPointerDown=${(e) => { drag.current = e.pointerType === 'mouse' && e.button === 0 ? { on: true, x: e.clientX, left: box.current.scrollLeft, from: at, dx: 0 } : null; }}
       onClickCapture=${(e) => { if (drag.current?.moved) { drag.current = null; e.preventDefault(); e.stopPropagation(); } }}>${list.map((s, i) => html`<li key=${s.slug} class="demo" inert=${i !== at}>
-      ${s.slug === DEMO ? html`<img src="img/class.webp" alt="" width="1000" height="400" />` : html`<div class="dots" />`}
+      ${s.photo ? html`<img src=${photoUrl(s.slug, s.photo)} alt="" />` : s.slug === DEMO ? html`<img src="img/class.webp" alt="" width="1000" height="400" />` : html`<div class="dots" />`}
       <div class="in"><h2><${A} to=${`/c/${s.slug}`}>${s.title}<//></h2>
         <p class="muted">${s.day ? `${longDay(s.day.date)}${s.timezone !== myTz ? `, время: ${cityOf(s.timezone)}` : ''}${s.slug === DEMO ? '. Пример, можно записаться' : ''}` : 'Свободных мест пока нет'}</p>
         ${s.day && html`<div class="slots">${s.day.slots.slice(0, 4).map((x) => html`<div class="slot"><${A} to=${`/c/${s.slug}?at=${x.startsAt}`}><time>${x.time}</time><${Seats} taken=${x.taken} capacity=${s.capacity} /><span class="left">${x.taken >= s.capacity ? (s.capacity > 1 ? 'мест нет' : 'занято') : s.capacity > 1 ? seatsWord(s.capacity - x.taken) : 'свободно'}</span><//></div>`)}</div>`}</div></li>`)}</ul>
@@ -166,10 +167,11 @@ function Studios() {
 }
 
 function Landing({ me }) {
-  return html`<${Top} me=${me}><div class="wrap hero"><div>
+  return html`<${Top} me=${me} here="home"><div class="wrap hero"><div>
       <h1>Клиенты видят, где есть место</h1>
       <p class="lead">Отметьте рабочие часы и отправьте ссылку. Люди запишутся сами: на сайте, в Telegram или в MAX.</p>
-      <${A} to=${me.hasCalendar ? '/admin' : '/start'} class="btn sun">${me.hasCalendar ? 'Открыть мой календарь' : 'Создать календарь'}<//></div>
+      <${A} to=${me.hasCalendar ? '/admin' : '/start'} class="btn sun">${me.hasCalendar ? 'Открыть мой календарь' : 'Создать календарь'}<//>
+      ${!me.user && html`<p class="again">Уже есть календарь? <${A} to="/admin">Войти<//></p>`}</div>
     <${Studios} /></div><//>
   <footer class="wrap foot muted">Прототип онлайн-записи. Работает с тестовым кодом 0000, не вводите чужие номера.</footer>`;
 }
@@ -209,18 +211,53 @@ function Week({ cells, onChange, from = 8, to = 21, shift = 0, mark, onHold }) {
         onClick=${(e) => { if (e.detail === 0 || e.pointerType !== 'mouse') put([k], !cur.current.has(k)); }}>${who && initials(who)}</button></td>`; })}</tr>`)}</tbody></table>`;
 }
 
+// ---------- фото студии ----------
+const photoUrl = (slug, version) => `api/public/${slug}/photo?v=${version}`;
+// Уменьшаем в браузере: снимок с телефона весит 5–10 МБ, а для страницы хватает 1200 точек
+async function shrink(file) {
+  const img = new Image(); img.src = URL.createObjectURL(file);
+  try { await img.decode(); } catch { throw new Error('Не удалось прочитать фото. Подойдёт JPG, PNG или WebP'); } finally { URL.revokeObjectURL(img.src); }
+  const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Не удалось обработать фото'))), 'image/jpeg', 0.85));
+}
+async function sendPhoto(blob) {
+  const r = await fetch(`${BASE}api/calendar/photo`, { method: 'PUT', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${store.get()}` }, body: blob }).catch(() => { throw new Error('Нет связи. Фото не загрузилось'); });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Фото не загрузилось. Попробуйте ещё раз');
+  return j.photo;
+}
+function PhotoField({ src, onPick, onClear }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const input = useRef();
+  const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  return html`<div class="photo"><span>Фото студии, если есть</span>
+    ${src && html`<img src=${src} alt="Фото студии" />`}
+    <input ref=${input} type="file" accept="image/*" hidden aria-label="Файл с фото" onChange=${(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => onPick(await shrink(f))); }} />
+    <div class="row"><button type="button" class="btn soft small" disabled=${busy} onClick=${() => input.current.click()}>${busy ? 'Загружаем…' : src ? 'Заменить фото' : 'Выбрать фото'}</button>
+      ${src && html`<button type="button" class="link" disabled=${busy} onClick=${() => run(onClear)}>Убрать</button>`}</div>
+    <small class="muted">Видно на главной и на странице записи.</small>
+    ${err && html`<p class="error" role="alert">${err}</p>`}</div>`;
+}
+
 // ---------- регистрация ----------
 function Start({ me, setMe }) {
   const [biz, setBiz] = useState('');
+  const [pic, setPic] = useState(null);   // { blob, url }: отправим, когда появится календарь
   const [err, setErr] = useState('');
   useEffect(() => { if (me.hasCalendar) go('/admin', true); }, []);
   const create = async (s) => {
     setMe({ ...me, user: s.user, hasCalendar: s.hasCalendar });
-    if (!s.hasCalendar) await api('POST', '/calendar', { businessName: biz, timezone: myTz });
+    if (!s.hasCalendar) {
+      await api('POST', '/calendar', { businessName: biz, timezone: myTz });
+      if (pic) await sendPhoto(pic.blob).catch((e) => say(`${e.message}. Добавить фото можно в расписании`));
+    }
     setMe({ ...me, user: s.user, hasCalendar: true });
     go(s.hasCalendar ? '/admin' : '/admin/schedule', true);
   };
-  const bizField = html`<label class="field"><span>Название бизнеса, если есть</span><input autocomplete="organization" maxlength="80" value=${biz} onInput=${(e) => setBiz(e.target.value)} /></label>`;
+  const bizField = html`<label class="field"><span>Название бизнеса, если есть</span><input autocomplete="organization" maxlength="80" value=${biz} onInput=${(e) => setBiz(e.target.value)} /></label>
+    <${PhotoField} src=${pic?.url} onPick=${(blob) => setPic({ blob, url: URL.createObjectURL(blob) })} onClear=${() => setPic(null)} />`;
   return html`<${Top} me=${me} /><main class="narrow page stack"><h1>Создать календарь</h1>
     <p class="muted">Дальше отметите рабочие часы и получите ссылку для клиентов.</p>
     ${me.user?.firstName && me.user?.lastName ? html`<p>Вы вошли как ${me.user.firstName} ${me.user.lastName}, ${phoneMask(me.user.phone)}</p>${bizField}${err && html`<p class="error" role="alert">${err}</p>`}
@@ -233,11 +270,11 @@ function Admin({ me, tab, setMe }) {
   const [cal, setCal] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => { if (me.user) api('GET', '/calendar').then(setCal).catch((e) => (e.code === 'nocalendar' ? go('/start', true) : setErr(e.message))); }, [me.user]);
-  if (!me.user) return html`<${Login} me=${me} setMe=${setMe} title="Вход в календарь" />`;
+  if (!me.user) return html`<${Login} me=${me} setMe=${setMe} here="admin" title="Вход в календарь" note=${html`Введите номер, на который создавали календарь. Если его ещё нет, <${A} to="/start">создайте новый<//>.`} />`;
   const box = tab === 'instructors' ? 'wrap' : 'narrow';
   const T = ({ id, children }) => html`<${A} to=${id ? `/admin/${id}` : '/admin'} aria-current=${tab === id ? 'page' : null}>${children}<//>`;
   return html`<${Top} me=${me} here="admin"><div class=${box}><div class="head" style="padding-bottom:8px"><h1>${cal ? cal.businessName || `${me.user.firstName} ${me.user.lastName}` : ' '}</h1></div>
-      <nav class="tabs" aria-label="Разделы календаря"><${T} id="">Занятия<//><${T} id="schedule">Расписание<//><${T} id="instructors">Ведущие<//><${T} id="integration">Интеграция<//></nav></div><//>
+      <nav class="tabs" aria-label="Разделы календаря"><${T} id="">Записи<//><${T} id="schedule">Расписание<//><${T} id="instructors">Ведущие<//><${T} id="integration">Интеграция<//></nav></div><//>
     <main class=${`${box} page`}>${err && html`<p class="error" role="alert">${err}</p>`}
       ${cal && (tab === 'schedule' ? html`<${Schedule} cal=${cal} setCal=${setCal} />` : tab === 'integration' ? html`<${Integration} />` : tab === 'instructors' ? html`<${Instructors} />` : html`<${Lessons} cal=${cal} />`)}
       <p style="margin-top:48px"><${Logout} setMe=${setMe} /></p></main>`;
@@ -262,7 +299,7 @@ function Lessons({ cal }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [date, setDate] = useState(null);
-  const [booked, setBooked] = useState(false);   // false: все занятия выбранного дня, true: только занятия с записями за все дни
+  const [booked, setBooked] = useState(true);   // true: все, кто записан, по дням; false: все занятия выбранного дня, даже пустые
   useEffect(() => {
     const load = () => api('GET', '/calendar/lessons').then((x) => { setD(x); setErr(''); setDate((v) => v || (x.days.find((y) => y.lessons.length) || x.days[0]).date); }).catch((e) => setErr(e.message));
     load(); return live(cal.slug, load);
@@ -270,17 +307,21 @@ function Lessons({ cal }) {
   const count = (day) => day.lessons.reduce((n, l) => n + l.people.length, 0);
   const day = d?.days.find((x) => x.date === date) || d?.days[0];
   const shown = !d ? [] : booked ? d.days.map((x) => ({ ...x, lessons: x.lessons.filter((l) => l.people.length) })).filter((x) => x.lessons.length) : [day];
-  return html`${cal.slots.length ? html`<${Share} cal=${cal} />` : html`<section class="share"><h2>Часы для записи ещё закрыты</h2><p style="margin-bottom:14px">Отметьте, когда вы принимаете, и появится ссылка для клиентов.</p><${A} to="/admin/schedule" class="btn small">Настроить расписание<//></section>`}
+  const total = d ? d.days.reduce((n, x) => n + count(x), 0) : 0;
+  const share = cal.slots.length ? html`<${Share} cal=${cal} />` : html`<section class="share"><h2>Часы для записи ещё закрыты</h2><p style="margin-bottom:14px">Отметьте, когда вы принимаете, и появится ссылка для клиентов.</p><${A} to="/admin/schedule" class="btn small">Настроить расписание<//></section>`;
+  // Обёртки постоянные: список приходит позже ссылки и без них вставлялся бы не на своё место
+  return html`<div>${!total && share}</div>
     ${err && html`<p class="error" role="alert">${err}</p>`}
-    ${d && d.days.some((x) => x.lessons.length) && html`<div class="seg" style="margin-top:28px"><button aria-pressed=${!booked} onClick=${() => setBooked(false)}>Все занятия</button><button aria-pressed=${booked} onClick=${() => setBooked(true)}>Только с записями</button></div>
+    <div>${d && d.days.some((x) => x.lessons.length) && html`<div class="seg" style=${total ? '' : 'margin-top:28px'}><button aria-pressed=${booked} onClick=${() => setBooked(true)}>Кто записан${total ? `: ${total}` : ''}</button><button aria-pressed=${!booked} onClick=${() => setBooked(false)}>Все занятия</button></div>
     ${!booked && html`<${Days} light days=${d.days.map((x) => ({ date: x.date, on: x.lessons.length > 0, note: count(x) ? `${count(x)} чел.` : '' }))} date=${day.date} pick=${setDate} />`}
-    ${booked && !shown.length && html`<p style="margin-top:28px">Записей пока нет. Новые появятся здесь сами.</p>`}
+    ${booked && !shown.length && html`<p style="margin-top:20px"><b>Пока никто не записался.</b> Отправьте клиентам ссылку выше. Имя и телефон каждого появятся здесь сами.</p>`}
     ${shown.map((x) => html`<div class="dayhead"><h2>${longDay(x.date)}</h2>${x.lessons.length > 0 && html`<${A} to=${`/admin/instructors?date=${x.date}`}>Ведущие на этот день<//>`}</div>
       ${!x.lessons.length && html`<p>В этот день занятий нет.</p>`}
       ${x.lessons.map((l) => html`<div class="lesson" key=${l.startsAt}><time>${l.time}</time><div>
         <div class="row"><${Seats} taken=${l.people.length} capacity=${d.capacity} /><span class="muted">${d.capacity > 1 ? `${l.people.length} из ${d.capacity}` : l.people.length ? '' : 'свободно'}</span></div>
         ${l.instructor && html`<span class="lead-by">Ведёт ${l.instructor}</span>`}
-        ${l.people.length > 0 && html`<ul class="people">${l.people.map((b) => html`<li><span>${b.firstName} ${b.lastName}</span><a href=${`tel:${b.phone}`}>${phoneMask(b.phone)}</a></li>`)}</ul>`}</div></div>`)}`)}`}`;
+        ${l.people.length > 0 && html`<ul class="people">${l.people.map((b) => html`<li><span>${b.firstName} ${b.lastName}</span><a href=${`tel:${b.phone}`}>${phoneMask(b.phone)}</a></li>`)}</ul>`}</div></div>`)}`)}`}</div>
+    <div style="margin-top:44px">${total > 0 && share}</div>`;
 }
 
 // ---------- ведущие ----------
@@ -503,6 +544,9 @@ function Schedule({ cal, setCal }) {
       <div class="row"><button class="link" onClick=${() => setAll(!all)}>${all ? 'Показать с 8 до 22' : 'Показать все сутки'}</button><button class="link" onClick=${() => move(shift ? 0 : 30)}>${shift ? 'Начинать ровно в час' : 'Начинать в половину часа'}</button></div></section>
     <section class="block two"><label class="field"><span>Название бизнеса</span><input maxlength="80" value=${name} onInput=${(e) => setName(e.target.value)} /><small class="muted">С названием календарь виден на главной странице, без него открывается только по ссылке.</small></label>
       <label class="field"><span>Часовой пояс</span><select value=${tz} onChange=${(e) => setTz(e.target.value)}>${[...new Set([tz, ...ZONES])].map((z) => html`<option value=${z} selected=${z === tz}>${cityOf(z)}</option>`)}</select></label></section>
+    <section class="block"><${PhotoField} src=${cal.photo && photoUrl(cal.slug, cal.photo)}
+      onPick=${async (blob) => { const photo = await sendPhoto(blob); setCal((c) => ({ ...c, photo })); say('Фото сохранено'); }}
+      onClear=${async () => { await api('DELETE', '/calendar/photo'); setCal((c) => ({ ...c, photo: null })); say('Фото убрано'); }} /></section>
     <div class="save"><button class="btn" disabled=${busy} onClick=${save}>${first ? 'Сохранить и получить ссылку' : 'Сохранить расписание'}</button><span class="muted">${cells.size} ${plural(cells.size, 'час', 'часа', 'часов')} в неделю</span>
       ${err && html`<p class="error" role="alert" style="width:100%">${err}</p>`}</div>
     ${!first && html`<p class="muted">Если закрыть час или уменьшить группу, уже сделанные записи сохранятся.</p>`}`;
@@ -555,7 +599,7 @@ function Calendar({ me, setMe, slug }) {
   const day = cal.days.find((d) => d.date === date) || cal.days[0];
   const any = cal.days.some((d) => d.slots.length);
   const booked = async (s) => { platform.haptic(); setJust(s.startsAt); setOpen(s.startsAt); await load().catch(() => {}); };
-  return html`<${Top} me=${me}><div class="narrow head"><h1>${cal.title}</h1>
+  return html`<${Top} me=${me}>${cal.photo && html`<div class="narrow"><img class="cover" src=${photoUrl(cal.slug, cal.photo)} alt="" /></div>`}<div class="narrow head"><h1>${cal.title}</h1>
       <p>${cal.format === 'group' ? `Группа до ${cal.capacity} человек` : 'Индивидуально'}, 60 минут${cal.timezone !== myTz ? `. Время: ${cityOf(cal.timezone)}` : ''}</p></div>
     ${any && html`<${Days} days=${cal.days.map((d) => ({ date: d.date, on: d.slots.length > 0 }))} date=${day.date} pick=${(x) => { setDate(x); setOpen(null); }} />`}<//>
     <main class="narrow page" style="padding-top:22px">
@@ -581,8 +625,8 @@ function Confirm({ me, setMe, slug, slot, label, onBooked, onStale }) {
 }
 
 // ---------- кабинет клиента ----------
-function Login({ me, setMe, title, note }) {
-  return html`<${Top} me=${me} /><main class="narrow page stack"><h1>${title}</h1>${note && html`<p>${note}</p>`}
+function Login({ me, setMe, title, note, here }) {
+  return html`<${Top} me=${me} here=${here} /><main class="narrow page stack"><h1>${title}</h1>${note && html`<p>${note}</p>`}
     <${PhoneGate} me=${me} names=${false} onDone=${(s) => setMe({ ...me, user: s.user, hasCalendar: s.hasCalendar })} /></main>`;
 }
 const Logout = ({ setMe }) => html`<button class="link muted" onClick=${async () => { await api('POST', '/auth/logout', { messenger: messenger() }).catch(() => {}); store.set(''); setMe({ user: null, hasCalendar: false }); go('/'); }}>Выйти</button>`;
@@ -593,14 +637,14 @@ function My({ me, setMe }) {
   const [err, setErr] = useState('');
   const load = () => api('GET', '/my/bookings').then((r) => setList(r.bookings)).catch((e) => setErr(e.message));
   useEffect(() => { if (me.user) load(); }, [me.user]);
-  if (!me.user) return html`<${Login} me=${me} setMe=${setMe} title="Мои записи" note="Войдите по номеру, на который записывались." />`;
+  if (!me.user) return html`<${Login} me=${me} setMe=${setMe} here="my" title="Мои записи" note="Войдите по номеру, на который записывались." />`;
   const cancel = async (b) => { setErr(''); try { await api('DELETE', `/my/bookings/${b.id}`); say('Запись отменена, место свободно'); } catch (e) { setErr(e.message); } setAsk(null); load(); };
   const next = (list || []).filter((b) => b.status === 'active' && !b.past).reverse();
   const old = (list || []).filter((b) => b.status !== 'active' || b.past);
   const when = (b) => `${longDay(b.date)}, ${b.time}${b.timezone !== myTz ? ` (${cityOf(b.timezone)})` : ''}`;
   return html`<${Top} me=${me} here="my" /><main class="narrow page"><h1>Мои записи</h1><p class="muted" style="margin-top:8px">${me.user.firstName} ${me.user.lastName} ${phoneMask(me.user.phone)}</p>
     ${err && html`<p class="error" role="alert">${err}</p>`}
-    ${list && !next.length && html`<p style="margin-top:24px">Предстоящих записей нет. Чтобы записаться, откройте ссылку от студии или мастера.</p>`}
+    ${list && !next.length && html`<p style="margin-top:24px">Предстоящих записей нет. Откройте ссылку от студии или мастера либо <${A} to="/">выберите студию на главной<//>.</p>`}
     ${next.map((b) => html`<div class="visit" key=${b.id}><div><b>${when(b)}</b><br/><${A} to=${`/c/${b.slug}`}>${b.title}<//>${b.instructor && html`<br/><span>Ведёт ${b.instructor}</span>`}</div>
       ${ask === b.id ? html`<div class="row"><button class="btn small" style="background:var(--alert)" onClick=${() => cancel(b)}>Да, отменить</button><button class="btn soft small" onClick=${() => setAsk(null)}>Оставить</button></div>` : html`<button class="btn soft small" onClick=${() => setAsk(b.id)}>Отменить</button>`}</div>`)}
     ${old.length > 0 && html`<h2>Прошедшие и отменённые</h2>${old.map((b) => html`<div class="visit old" key=${b.id}><div>${when(b)}<br/><span class="muted">${b.title}</span></div><span class="muted">${b.status === 'cancelled' ? 'отменена' : 'прошла'}</span></div>`)}`}

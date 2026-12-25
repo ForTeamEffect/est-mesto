@@ -1,3 +1,4 @@
+import io
 import threading
 import time
 from collections import Counter
@@ -6,6 +7,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from PIL import Image
 from websockets.sync.client import connect
 
 from app import webhooks
@@ -208,6 +210,28 @@ def test_studios_on_home_page(server):
     for x in day["slots"][1:]:
         a.book(server.login(), x["startsAt"])
     assert find()[a.slug]["day"]["date"] > day["date"]
+
+
+def test_studio_photo(server):
+    a = Admin(server)
+    put = lambda body: server.http.put("/api/calendar/photo", content=body, headers={"authorization": f"Bearer {a.token}"})
+    src = Image.new("RGB", (2400, 1000), "red")
+    exif = Image.Exif()
+    exif[0x010E] = "секрет из метаданных"
+    raw = io.BytesIO()
+    src.save(raw, "JPEG", exif=exif)
+    version = put(raw.getvalue()).json()["photo"]
+    assert a.ok("GET", "/calendar")["photo"] == server.ok("GET", f"/public/{a.slug}")["photo"] == version
+    r = server.http.get(f"/api/public/{a.slug}/photo")
+    saved = Image.open(io.BytesIO(r.content))
+    assert (r.headers["content-type"], saved.format, saved.size, dict(saved.getexif())) == ("image/webp", "WEBP", (1200, 500), {})
+    # Не картинка, SVG со скриптом и слишком большой файл не принимаются, прежнее фото остаётся
+    assert put(b"hello").status_code == put(b"<svg onload='alert(1)'/>").status_code == 400
+    assert put(b"0" * 1_000_001).status_code == 413
+    assert a.ok("GET", "/calendar")["photo"] == version
+    a.ok("DELETE", "/calendar/photo")
+    assert server.http.get(f"/api/public/{a.slug}/photo").status_code == 404
+    assert server.http.put("/api/calendar/photo", content=raw.getvalue()).status_code == 401
 
 
 def test_websocket_signals_only_own_calendar(server):

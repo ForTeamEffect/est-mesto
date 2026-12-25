@@ -154,7 +154,8 @@ button { cursor: pointer; }
 .hook summary { cursor: pointer; }
 .hook pre { font-size: 13px; background: var(--mist); border-radius: var(--r); padding: 12px; overflow-x: auto; margin: 10px 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; background: var(--pine); color: #fff; padding: 12px 20px; border-radius: var(--r); z-index: 9; max-width: calc(100% - 32px); }
-@media (max-width: 420px) { .bar { gap: 12px; } .bar nav { gap: 14px; font-size: 14px; } .logo { gap: 7px; font-size: 15px; } .logo svg { width: 33px; height: 11px; } .two { grid-template-columns: 1fr; } .slot .left.many { display: none; } }
+@media (max-width: 520px) { .bar { gap: 10px; } .bar nav { gap: 13px; font-size: 14px; white-space: nowrap; } .logo { font-size: 0; gap: 0; min-height: 44px; } .logo svg { width: 33px; height: 11px; } }
+@media (max-width: 420px) { .two { grid-template-columns: 1fr; } .slot .left.many { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 /* занятия и ведущие */
@@ -238,6 +239,14 @@ button { cursor: pointer; }
 .turnover button:hover { background: #2a666c; }
 .field small { display: block; font-size: 14px; margin-top: 6px; }
 
+/* фото студии */
+.photo > span { display: block; font-size: 15px; margin-bottom: 5px; }
+.photo img { display: block; width: 100%; aspect-ratio: 5 / 2; object-fit: cover; border-radius: var(--r); margin-bottom: 10px; background: var(--mist); }
+.photo small { display: block; font-size: 14px; margin-top: 6px; }
+.cover { display: block; width: 100%; aspect-ratio: 5 / 2; object-fit: cover; border-radius: 16px; margin-top: 8px; }
+.again { margin-top: 16px; color: #d3e4e4; }
+.bar nav a[aria-current] { text-decoration-color: var(--sun); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+
 /* выбор ведущего */
 .sheet { width: min(100% - 32px, 460px); margin: auto; padding: 0; border: 0; border-radius: 16px; color: inherit; }
 .sheet > div { padding: 24px; }
@@ -247,3 +256,4 @@ button { cursor: pointer; }
 .sheet .addform .field { flex: 1 1 180px; }
 .sheet::backdrop { background: rgb(14 59 64 / .55); }
 @media (max-width: 560px) { .sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; } }
+@media (max-width: 345px) { .bar { gap: 6px; } .bar nav { gap: 9px; font-size: 13px; } }

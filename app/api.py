@@ -7,8 +7,9 @@ from uuid import UUID
 
 import asyncpg
 from fastapi import APIRouter, Depends, Header, Path, Request
+from fastapi.responses import Response
 
-from . import bookings, config, db, initdata, instructors, messenger, schedule, webhooks
+from . import bookings, config, db, initdata, instructors, messenger, photos, schedule, webhooks
 from . import models as m
 from .util import AppError, clean, iso, make_slug, normalize_phone, rate_limit, safe_equal, sha, spawn
 
@@ -161,6 +162,7 @@ async def _calendar_view(calendar_id: int) -> dict:
     roster = await instructors.load(calendar_id)
     return {"slug": c["slug"], "businessName": c["business_name"], "timezone": c["timezone"], "format": c["format"],
             "capacity": c["capacity"], "slots": [list(s) for s in roster.weekly], "links": messenger.links(c["slug"]),
+            "photo": (await photos.versions([calendar_id])).get(calendar_id),
             "instructors": [{"id": i, "name": n} for i, n in roster.names.items()],
             "assigned": [[wd, start, who] for (wd, start), who in roster.weekly.items() if who]}
 
@@ -201,6 +203,27 @@ async def save_calendar(body: m.CalendarSettings, cal: OwnCalendar):
         await conn.execute("UPDATE calendars SET business_name=$2, timezone=$3, format=$4, capacity=$5 WHERE id=$1",
                            cal["id"], clean(body.business_name, 80), body.timezone, body.format, capacity)
     return await _calendar_view(cal["id"])
+
+
+@router.put("/calendar/photo")
+async def save_photo(request: Request, cal: OwnCalendar):
+    """Тело запроса: сам файл JPG, PNG или WebP, до 1 МБ."""
+    rate_limit(f"photo:{cal['id']}", 20, 600)
+    return {"photo": await photos.save(cal["id"], await request.body())}
+
+
+@router.delete("/calendar/photo")
+async def delete_photo(cal: OwnCalendar):
+    await db.pool().execute("DELETE FROM calendar_photos WHERE calendar_id=$1", cal["id"])
+    return {"photo": None}
+
+
+@router.get("/public/{slug}/photo")
+async def photo(slug: str):
+    data = await db.pool().fetchval("SELECT p.data FROM calendar_photos p JOIN calendars c ON c.id=p.calendar_id WHERE c.slug=$1", slug)
+    if not data:
+        raise AppError(404, "Фото нет")
+    return Response(data, media_type="image/webp", headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/calendar/lessons")
@@ -335,6 +358,8 @@ async def studios():
         """SELECT calendar_id, starts_at, count(*)::int AS n FROM bookings
            WHERE calendar_id = ANY($1) AND status='active' AND starts_at > now() GROUP BY 1, 2""", ids)}
 
+    pictures = await photos.versions(ids)
+
     def nearest(c: asyncpg.Record) -> dict | None:
         """Ближайший день со свободным местом. Если есть, берём день, где занятий хотя бы три: он нагляднее."""
         days = [(day, slots) for day, slots in schedule.expand(weekly[c["id"]], c["timezone"])
@@ -346,7 +371,7 @@ async def studios():
             {"startsAt": iso(s.starts_at), "time": s.time, "taken": taken.get((c["id"], s.starts_at), 0)} for s in slots]}
 
     return {"studios": [{"slug": c["slug"], "title": c["business_name"], "timezone": c["timezone"], "capacity": c["capacity"],
-                         "day": nearest(c)} for c in cals]}
+                         "photo": pictures.get(c["id"]), "day": nearest(c)} for c in cals]}
 
 
 @router.get("/public/{slug}")
@@ -365,7 +390,7 @@ async def public_calendar(slug: str, token: Token):
         return {"startsAt": iso(s.starts_at), "time": s.time, "taken": t["n"] if t else 0, "mine": bool(t and t["mine"]),
                 **({"instructor": who} if who else {})}
 
-    return {"slug": cal["slug"], "title": bookings.title(cal), "timezone": cal["timezone"], "format": cal["format"], "capacity": cal["capacity"],
+    return {"slug": cal["slug"], "title": bookings.title(cal), "photo": (await photos.versions([cal["id"]])).get(cal["id"]), "timezone": cal["timezone"], "format": cal["format"], "capacity": cal["capacity"],
             "days": [{"date": day.isoformat(), "slots": [view(s) for s in slots]} for day, slots in schedule.expand(roster.weekly, cal["timezone"])]}
 
 
